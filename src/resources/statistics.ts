@@ -24,6 +24,8 @@ export class StatisticsResource extends BaseResource {
    * `options.includeConversions` добавляет конверсии кампании и групп.
    *
    * POST v1/account/{accountID}/campaigns/{campaignID}/stats
+   *
+   * Право ключа: `stats.read`.
    */
   async campaign(
     campaignId: number,
@@ -47,6 +49,8 @@ export class StatisticsResource extends BaseResource {
    * `options.includeConversions` добавляет конверсии групп.
    *
    * POST v1/account/{accountID}/campaigns/{campaignID}/groups/stats
+   *
+   * Право ключа: `stats.read`.
    */
   async groups(
     campaignId: number,
@@ -76,6 +80,8 @@ export class StatisticsResource extends BaseResource {
    * Статистика по креативам кампании (от 1 до 5000 ID).
    *
    * POST v1/account/{accountID}/campaigns/{campaignID}/creatives/stats
+   *
+   * Право ключа: `stats.read`.
    */
   async creatives(
     campaignId: number,

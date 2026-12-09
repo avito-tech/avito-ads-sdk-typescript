@@ -1,5 +1,5 @@
 /**
- * Типы моделей ответов API (swagger 1.5.1).
+ * Типы моделей ответов API (swagger 1.7.1).
  *
  * Имена полей соответствуют JSON-ответам API (включая особенности регистра,
  * например `accountID` против `accountId`).
@@ -15,14 +15,18 @@ import type {
   CampaignBudgetFrequency,
   CampaignPaymentModel,
   CampaignStatus,
+  CampaignStrategy,
   CampaignType,
   ContractType,
   ConversionGoalType,
   CreativeStatus,
   FrequencyPeriod,
+  GroupAutoBidMode,
+  GroupBiddingMode,
   GroupFormat,
   GroupPriceControl,
   GroupStatus,
+  LandingTargetType,
   LegalRole,
   LegalType,
   OpenEnum,
@@ -44,15 +48,18 @@ export interface Account {
   manager?: Record<string, unknown>;
 }
 
-/** Баланс аккаунта: целые рубли и точные суммы в копейках. */
+/**
+ * Баланс аккаунта. `balance` и `bonusBalance` — целые рубли **без копеечной
+ * части**; для точной суммы используйте поля `*Kopeks`.
+ */
 export interface Balance {
-  /** Баланс в рублях. */
+  /** Денежный баланс в целых рублях без копеек. Точная сумма — `balanceKopeks`. */
   balance: number;
-  /** Бонусный баланс в рублях. */
+  /** Бонусный баланс в целых рублях без копеек. Точная сумма — `bonusBalanceKopeks`. */
   bonusBalance: number;
-  /** Баланс в копейках. */
+  /** Полный денежный баланс в копейках. */
   balanceKopeks?: number;
-  /** Бонусный баланс в копейках. */
+  /** Полный бонусный баланс в копейках. */
   bonusBalanceKopeks?: number;
 }
 
@@ -95,6 +102,41 @@ export interface Contract {
  */
 export type StatusReasons = string[];
 
+/**
+ * Посадочная страница кампании или креатива. Обязательные поля в ответе —
+ * `id`, `accountId`, `link`, `status`.
+ */
+export interface Landing {
+  id: number;
+  accountId: number;
+  /** Готовая актуальная ссылка для перехода на посадочную страницу. */
+  link: string;
+  /** Статус посадочной страницы. */
+  status: string;
+  /**
+   * Тип цели посадочной страницы: `external`, `item`, `user_profile`,
+   * `brands_profile` или `brandspace` (см. {@link LandingTargetType}). В swagger
+   * это строка, а не enum: возможны и другие значения.
+   */
+  targetType?: OpenEnum<LandingTargetType>;
+  /** ID счётчика; `null`, если не задан. */
+  counterId?: number | null;
+  resolvedUrl?: string | null;
+  /** Признак наследования страницы кампании. При `false` поле может отсутствовать. */
+  inheritsParentLanding?: boolean;
+}
+
+/**
+ * Сохранённые цели кампании. Объект может отсутствовать или быть `null`, если
+ * цели не заданы.
+ */
+export interface CampaignGoals {
+  /** Типы действий на Авито (строки). */
+  clickIn?: string[];
+  /** ID целей счётчика. */
+  clickOut?: number[];
+}
+
 /** Рекламная кампания. */
 export interface Campaign {
   id?: number;
@@ -127,6 +169,15 @@ export interface Campaign {
   performanceAdditionalAgreementID?: number | null;
   createdAt?: string;
   updatedAt?: string;
+  /**
+   * Стратегия кампании: `maxClicks`, `maxConversion`, `maxImpressions` или
+   * `maxReach`. Неизвестное значение приходит строкой.
+   */
+  campaignStrategy?: OpenEnum<CampaignStrategy>;
+  /** Цели кампании; отсутствует или `null`, если цели не заданы. */
+  goals?: CampaignGoals | null;
+  /** Посадочная страница кампании; отсутствует или `null`, если не задана. */
+  landing?: Landing | null;
 }
 
 /** Правило частотного ограничения группы. */
@@ -146,6 +197,20 @@ export interface ActivitySchedule {
   friday?: number[];
   saturday?: number[];
   sunday?: number[];
+}
+
+/** Настройки ставки группы (`Group.bidding`). */
+export interface GroupBidding {
+  /** Режим ставки: `manual` или `autoBid`. */
+  mode: OpenEnum<GroupBiddingMode>;
+  /** Режим автоставки: `minBid` или `maxBid`. */
+  autoBidMode?: OpenEnum<GroupAutoBidMode>;
+  /**
+   * Сохранённая ставка или верхняя граница в рублях с НДС, дробное число с
+   * копеечной точностью. Для `minBid` отсутствует; отсутствие или `null` не
+   * равно `0`.
+   */
+  price?: number | null;
 }
 
 /** Группа объявлений. */
@@ -211,6 +276,8 @@ export interface Group {
   haveCreative?: boolean;
   createdAt?: string;
   updatedAt?: string;
+  /** Настройки ставки; отсутствует или `null`, если не возвращены. */
+  bidding?: GroupBidding | null;
 }
 
 /** Значение поля динамической формы ККТУ у креатива. */
@@ -228,6 +295,7 @@ export interface Creative {
   title?: string;
   description?: string;
   buttonText?: string;
+  /** Целевая ссылка креатива. */
   link?: string;
   status?: OpenEnum<CreativeStatus>;
   /** Все коды причин текущего статуса; `[]`, если причин нет. */
@@ -241,7 +309,12 @@ export interface Creative {
   managerID?: number;
   userID?: number;
   landingID?: number | null;
-  /** Оригинальная ссылка для аналитики. */
+  /**
+   * Оригинальная ссылка для аналитики.
+   *
+   * @deprecated С swagger 1.6.0. Используйте `link` (ссылка креатива) или
+   * `landing.link`.
+   */
   originUrl?: string | null;
   /** Ссылка на предпросмотр креатива. */
   previewUrl?: string | null;
@@ -250,11 +323,47 @@ export interface Creative {
   /** Значения полей ККТУ. */
   kktuFields?: KktuFieldValue[];
   /**
+   * Сохранённые значения полей ККТУ: ключ — идентификатор поля, значение —
+   * строка (пустые строки и CSV документов сохраняются). Не содержит
+   * сформированную юридическую информацию и поля типа `info`; прежнее
+   * представление — `kktuFields`. Отсутствует или `null`, если значений нет.
+   */
+  kktuFieldValues?: Record<string, string> | null;
+  /** Посадочная страница креатива; отсутствует или `null`, если не задана. */
+  landing?: Landing | null;
+  /**
    * Устаревшее представление юридических данных.
    *
    * @deprecated С swagger 1.2.0. Используйте `kktuFields`.
    */
   legalInfo?: Record<string, unknown>;
+}
+
+/** Креатив в дереве сущностей аккаунта. */
+export interface CreativeTreeNode {
+  id: number;
+  name: string;
+}
+
+/** Группа в дереве сущностей аккаунта. */
+export interface GroupTreeNode {
+  id: number;
+  name: string;
+  /** Креативы группы; `[]`, если их нет. */
+  creatives: CreativeTreeNode[];
+}
+
+/** Кампания в дереве сущностей аккаунта. */
+export interface CampaignTreeNode {
+  id: number;
+  name: string;
+  /** Группы кампании; `[]`, если их нет. */
+  groups: GroupTreeNode[];
+}
+
+/** Дерево кампаний, групп и креативов аккаунта (ID и названия). */
+export interface EntityTree {
+  campaigns: CampaignTreeNode[];
 }
 
 /** Пользователь аккаунта. */

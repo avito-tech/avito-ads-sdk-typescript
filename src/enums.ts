@@ -190,6 +190,7 @@ export const GroupFormat = {
   MediaPremium: 'mediaPremium',
   Media: 'media',
   Native: 'native',
+  MediaNative: 'mediaNative',
   HtmlPremium: 'htmlPremium',
   Html: 'html',
   Video: 'video',
@@ -225,6 +226,42 @@ export const ScheduleType = {
   Custom: 'custom',
 } as const;
 export type ScheduleType = (typeof ScheduleType)[keyof typeof ScheduleType];
+
+/** Стратегия кампании (`Campaign.campaignStrategy`). */
+export const CampaignStrategy = {
+  MaxClicks: 'maxClicks',
+  MaxConversion: 'maxConversion',
+  MaxImpressions: 'maxImpressions',
+  MaxReach: 'maxReach',
+} as const;
+export type CampaignStrategy = (typeof CampaignStrategy)[keyof typeof CampaignStrategy];
+
+/** Режим ставки группы (`GroupBidding.mode`). */
+export const GroupBiddingMode = {
+  Manual: 'manual',
+  AutoBid: 'autoBid',
+} as const;
+export type GroupBiddingMode = (typeof GroupBiddingMode)[keyof typeof GroupBiddingMode];
+
+/** Режим автоставки группы (`GroupBidding.autoBidMode`). */
+export const GroupAutoBidMode = {
+  MinBid: 'minBid',
+  MaxBid: 'maxBid',
+} as const;
+export type GroupAutoBidMode = (typeof GroupAutoBidMode)[keyof typeof GroupAutoBidMode];
+
+/**
+ * Известные типы цели посадочной страницы (`Landing.targetType`). В swagger это
+ * строка с перечнем значений в описании, а не enum: возможны и другие значения.
+ */
+export const LandingTargetType = {
+  External: 'external',
+  Item: 'item',
+  UserProfile: 'user_profile',
+  BrandsProfile: 'brands_profile',
+  Brandspace: 'brandspace',
+} as const;
+export type LandingTargetType = (typeof LandingTargetType)[keyof typeof LandingTargetType];
 
 /**
  * Проверяет, что значение входит в набор допустимых; иначе бросает

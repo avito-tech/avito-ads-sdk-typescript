@@ -6,12 +6,16 @@ import type { Group } from '../types.js';
 import { BaseResource } from './base.js';
 
 export class GroupResource extends BaseResource {
-  /** Список групп (POST v1/account/{accountID}/groups). */
+  /**
+   * Список групп (POST v1/account/{accountID}/groups).
+   *
+   * Право ключа: `campaign.read`.
+   */
   list(req: ListRequest = {}, signal?: AbortSignal): Promise<PaginatedResult<Group>> {
     return this.listResource<Group>(this.accountPath('groups'), 'groups', req, signal);
   }
 
-  /** Перебор всех групп по всем страницам. */
+  /** Перебор всех групп по всем страницам. Право ключа: `campaign.read`. */
   iterate(req: ListRequest = {}, signal?: AbortSignal): AsyncGenerator<Group, void, undefined> {
     return iteratePages<Group>(req, (r) => this.list(r, signal));
   }
@@ -20,6 +24,8 @@ export class GroupResource extends BaseResource {
    * Изменить бюджет группы (только ручное управление ставкой; значение >= 1).
    *
    * POST v1/account/{accountID}/group/{groupID}/change-budget
+   *
+   * Право ключа: `campaign.write`.
    *
    * @throws ConflictError (HTTP 409), если изменение недоступно в текущем состоянии группы.
    */
@@ -39,6 +45,8 @@ export class GroupResource extends BaseResource {
    * Изменить ставку группы (только ручное управление ставкой; значение >= 1).
    *
    * POST v1/account/{accountID}/group/{groupID}/change-price
+   *
+   * Право ключа: `campaign.write`.
    *
    * @throws ConflictError (HTTP 409), если изменение недоступно в текущем состоянии группы.
    */

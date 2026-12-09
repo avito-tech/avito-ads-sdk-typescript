@@ -10,7 +10,10 @@ export class ContractResource extends BaseResource {
    * Создаёт договор (POST v1/account/{accountID}/create-contract).
    *
    * Принимает {@link ContractBuilder} (с проверкой правил по типу) либо готовый
-   * словарь тела запроса.
+   * словарь тела запроса. `isReportingRequired` и `isFundsAllocationToPrincipal`
+   * необязательны: не переданы — API использует `false`.
+   *
+   * Право ключа: `advertiser.write`.
    */
   async create(
     contract: ContractBuilder | Record<string, unknown>,
@@ -29,12 +32,16 @@ export class ContractResource extends BaseResource {
     return response.data;
   }
 
-  /** Список договоров (POST v1/account/{accountID}/contracts). */
+  /**
+   * Список договоров (POST v1/account/{accountID}/contracts).
+   *
+   * Право ключа: `advertiser.read`.
+   */
   list(req: ListRequest = {}, signal?: AbortSignal): Promise<PaginatedResult<Contract>> {
     return this.listResource<Contract>(this.accountPath('contracts'), 'contracts', req, signal);
   }
 
-  /** Перебор всех договоров по всем страницам. */
+  /** Перебор всех договоров по всем страницам. Право ключа: `advertiser.read`. */
   iterate(req: ListRequest = {}, signal?: AbortSignal): AsyncGenerator<Contract, void, undefined> {
     return iteratePages<Contract>(req, (r) => this.list(r, signal));
   }

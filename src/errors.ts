@@ -52,7 +52,11 @@ export class BadRequestError extends AvitoApiError {}
 /** HTTP 401 — ошибка аутентификации. */
 export class AuthenticationError extends AvitoApiError {}
 
-/** HTTP 403 — доступ запрещён. */
+/**
+ * HTTP 403 — доступ запрещён: аккаунту недоступен API, ключ выпущен для
+ * другого `accountID` или **ключу не хватает права** для метода (права ключа
+ * выбираются в кабинете; нужное право указано в описании каждого метода SDK).
+ */
 export class AccessDeniedError extends AvitoApiError {}
 
 /** HTTP 404 — ресурс не найден. */

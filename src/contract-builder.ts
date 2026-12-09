@@ -6,12 +6,16 @@
  * понятную ошибку валидации.
  *
  * Правила по типу:
- * - `service`      — обязательны subject, isReportingRequired, date, number; запрещён cid.
- * - `intermediary` — дополнительно обязательны object, isFundsAllocationToPrincipal; запрещён cid.
+ * - `service`      — обязательны subject, date, number; запрещён cid.
+ * - `intermediary` — дополнительно обязателен object; запрещён cid.
  * - `external`     — обязателен cid; запрещён parentId; date/number необязательны.
  *
  * Поле `intermediary` (данные исполнителя) обязательно, если не задан parentId,
  * и недопустимо, если parentId задан (доп. соглашение).
+ *
+ * Флаги `isReportingRequired` и `isFundsAllocationToPrincipal` необязательны для
+ * всех типов: если флаг не задан, он не попадает в тело запроса и API
+ * подставляет `false`; заданный явно уходит как есть.
  */
 
 import {
@@ -88,11 +92,19 @@ export class ContractBuilder {
     return this;
   }
 
+  /**
+   * На исполнителе лежит обязанность отчитываться по креативам
+   * (`isReportingRequired`). Необязателен: не задан — API подставит `false`.
+   */
   reportingRequired(value: boolean): this {
     this.data.isReportingRequired = value;
     return this;
   }
 
+  /**
+   * Денежные средства на размещение рекламы идут в сторону принципала
+   * (`isFundsAllocationToPrincipal`). Необязателен: не задан — API подставит `false`.
+   */
   fundsAllocationToPrincipal(value: boolean): this {
     this.data.isFundsAllocationToPrincipal = value;
     return this;
@@ -130,11 +142,8 @@ export class ContractBuilder {
     }
 
     if (contractType === ContractType.Service || contractType === ContractType.Intermediary) {
-      for (const key of ['subject', 'isReportingRequired', 'date', 'number']) {
-        this.require(
-          key,
-          `Для договора типа ${contractType} обязательны subject, isReportingRequired, date, number.`,
-        );
+      for (const key of ['subject', 'date', 'number']) {
+        this.require(key, `Для договора типа ${contractType} обязательны subject, date, number.`);
       }
       if ('cid' in this.data) {
         throw new ValidationError(`Для договора типа ${contractType} нельзя передавать cid.`);
@@ -143,10 +152,6 @@ export class ContractBuilder {
 
     if (contractType === ContractType.Intermediary) {
       this.require('object', 'Для посреднического договора обязателен object.');
-      this.require(
-        'isFundsAllocationToPrincipal',
-        'Для посреднического договора обязателен isFundsAllocationToPrincipal.',
-      );
     }
 
     const hasIntermediary = 'intermediary' in this.data;
