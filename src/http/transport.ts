@@ -22,6 +22,31 @@ export interface ApiResponse<T> {
   apiPointBalance: number;
 }
 
+/** Значение query-параметра: скаляр или массив (массив передаётся повтором параметра). */
+export type QueryValue = string | number | boolean | readonly (string | number | boolean)[];
+
+/**
+ * Query-параметры запроса. Параметры со значением `undefined`/`null` и пустые
+ * массивы не передаются; массив передаётся повтором параметра
+ * (`campaignIDs=1&campaignIDs=2`).
+ */
+export type QueryParams = Record<string, QueryValue | null | undefined>;
+
+/** Собирает строку query (с ведущим `?`) или пустую строку, если параметров нет. */
+export function buildQuery(query?: QueryParams): string {
+  if (!query) return '';
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value === undefined || value === null) continue;
+    const values = Array.isArray(value) ? value : [value];
+    for (const item of values) {
+      params.append(name, String(item));
+    }
+  }
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+}
+
 /** Тело ошибки API. */
 interface ApiErrorBody {
   code?: string;
@@ -80,14 +105,16 @@ export class HttpTransport {
    * @param path путь относительно базового URI (без ведущего слэша).
    * @param body тело запроса (будет сериализовано в JSON) либо undefined.
    * @param signal пользовательский AbortSignal для отмены.
+   * @param query query-параметры (см. {@link QueryParams}).
    */
   async request<T>(
     method: string,
     path: string,
     body?: unknown,
     signal?: AbortSignal,
+    query?: QueryParams,
   ): Promise<ApiResponse<T>> {
-    const url = this.base + path.replace(/^\/+/, '');
+    const url = this.base + path.replace(/^\/+/, '') + buildQuery(query);
     const payload = body === undefined ? undefined : JSON.stringify(body);
 
     let attempt = 0;

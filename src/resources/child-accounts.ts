@@ -5,7 +5,11 @@ import type { ChildAccount, CreatedChildAccount } from '../types.js';
 import { BaseResource } from './base.js';
 
 export class ChildAccountResource extends BaseResource {
-  /** Список дочерних аккаунтов (GET v1/account/{accountID}/children). */
+  /**
+   * Список дочерних аккаунтов (GET v1/account/{accountID}/children).
+   *
+   * Право ключа: `account.read`.
+   */
   async list(signal?: AbortSignal): Promise<ChildAccount[]> {
     return this.listChildren(this.accountPath('children'), signal);
   }
@@ -14,6 +18,8 @@ export class ChildAccountResource extends BaseResource {
    * Список дочерних аккаунтов с балансами.
    *
    * GET v1/account/{accountID}/children-with-balances
+   *
+   * Права ключа: нужны оба — `account.read` и `billing.read`.
    */
   async listWithBalances(signal?: AbortSignal): Promise<ChildAccount[]> {
     return this.listChildren(this.accountPath('children-with-balances'), signal);
@@ -30,13 +36,24 @@ export class ChildAccountResource extends BaseResource {
   }
 
   /**
-   * Создаёт дочерний аккаунт-непокупатель.
+   * Создаёт дочерний аккаунт-непокупатель на том же договоре.
    *
    * POST v1/account/{accountID}/create-nonpayer-child-account
+   *
+   * В ответе — `accountID`, `clientKey` и `clientSecret` для отдельного токена
+   * дочернего аккаунта. В песочнице токен дочернего аккаунта использовать
+   * нельзя; проверить создание можно через {@link ChildAccountResource.list}.
+   *
+   * Право ключа: `account.write`.
+   *
+   * @param shortName краткое название дочернего аккаунта, до 63 символов
+   *   (длину SDK не проверяет).
+   * @param isSelfAdvertisingEnabled разрешает рекламировать родительский аккаунт;
+   *   по умолчанию `true` (как в API).
    */
   async createNonpayerChild(
     shortName: string,
-    isSelfAdvertisingEnabled: boolean,
+    isSelfAdvertisingEnabled = true,
     signal?: AbortSignal,
   ): Promise<CreatedChildAccount> {
     const response = await this.http.request<CreatedChildAccount>(
@@ -50,6 +67,8 @@ export class ChildAccountResource extends BaseResource {
 
   /**
    * Перевод денежных средств (POST v1/account/{accountID}/funds-transfer).
+   *
+   * Право ключа: `billing.write`.
    *
    * @param amount сумма в рублях, не менее 1.
    */
@@ -65,6 +84,8 @@ export class ChildAccountResource extends BaseResource {
 
   /**
    * Перевод бонусов (POST v1/account/{accountID}/bonus-transfer).
+   *
+   * Право ключа: `billing.write`.
    *
    * @param amount сумма бонусов, не менее 1.
    */

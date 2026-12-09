@@ -40,6 +40,14 @@ export class AdvertisersFilter extends BaseFilter {
   }
 }
 
+/**
+ * Фильтр сторон договора (`clients`, `contractors`): API ожидает объект
+ * `{ ids, inns, roles }`. Массив ID приводится к `{ ids: [...] }`.
+ */
+function partyFilter(filter: AdvertisersFilter | readonly number[]): Record<string, unknown> {
+  return filter instanceof AdvertisersFilter ? filter.toMap() : { ids: [...filter] };
+}
+
 /** Фильтр договоров. */
 export class ContractsFilter extends BaseFilter {
   ids(ids: number[]): this {
@@ -50,12 +58,20 @@ export class ContractsFilter extends BaseFilter {
     this.data.numbers = numbers;
     return this;
   }
-  contractors(ids: number[]): this {
-    this.data.contractors = ids;
+  /**
+   * Исполнители договора: фильтр {@link AdvertisersFilter} (`ids`, `inns`,
+   * `roles`) или список ID (отправляется как `{ ids: [...] }`).
+   */
+  contractors(filter: AdvertisersFilter | readonly number[]): this {
+    this.data.contractors = partyFilter(filter);
     return this;
   }
-  clients(ids: number[]): this {
-    this.data.clients = ids;
+  /**
+   * Клиенты (рекламодатели) договора: фильтр {@link AdvertisersFilter} (`ids`,
+   * `inns`, `roles`) или список ID (отправляется как `{ ids: [...] }`).
+   */
+  clients(filter: AdvertisersFilter | readonly number[]): this {
+    this.data.clients = partyFilter(filter);
     return this;
   }
 }

@@ -9,6 +9,71 @@
 в [официальном changelog API Авито Рекламы](https://www.avito.ru/developers/api-catalog/ads/changelog), ссылки на его записи
 есть в каждом релизе начиная с 1.4.0.
 
+## [1.7.1] — 2026-12-09
+
+Синхронизация с публичным swagger 1.7.1 (включает изменения 1.6.0, 1.6.1 и 1.7.0).
+
+Изменения API:
+
+- [2026-12-08](https://www.avito.ru/developers/api-catalog/ads/changelog#info/2026-12-08) — swagger 1.7.1,
+  `campaignIDs` в дереве сущностей необязателен;
+- [2026-11-26](https://www.avito.ru/developers/api-catalog/ads/changelog#info/2026-11-26) — swagger 1.6.1,
+  баланс, пагинация, создание аккаунта, рекламодателя и договора;
+- [2026-11-25](https://www.avito.ru/developers/api-catalog/ads/changelog#info/2026-11-25) — swagger 1.6.0
+  (стратегия, цели и посадочная кампаний, ставка групп, посадочная и ККТУ креативов) и 1.7.0
+  (дерево сущностей, права ключа).
+
+### Added
+
+- `account.getEntityTree(campaignIds?, signal?)` — дерево кампаний → групп → креативов с ID и
+  названиями (`EntityTree`, `CampaignTreeNode`, `GroupTreeNode`, `CreativeTreeNode`). Без ID или с
+  пустым списком — все кампании аккаунта, параметр `campaignIDs` не передаётся; с ID — только
+  перечисленные кампании (параметр повторяется для каждого ID). Отсутствующие `groups` и
+  `creatives` приводятся к `[]`. Право `public`, 1 API-балл.
+- Кампании: `campaignStrategy` (перечисление `CampaignStrategy`: `maxClicks`, `maxConversion`,
+  `maxImpressions`, `maxReach`), `goals` (`CampaignGoals`: `clickIn`, `clickOut`) и `landing`.
+- Группы: `bidding` (`GroupBidding`): `mode` (`GroupBiddingMode`: `manual`, `autoBid`),
+  `autoBidMode` (`GroupAutoBidMode`: `minBid`, `maxBid`), `price` — рубли с НДС, дробное, для
+  `minBid` отсутствует. Формат группы `GroupFormat.MediaNative` (`mediaNative`).
+- Креативы: `landing` и `kktuFieldValues` (`Record<string, string>`; `kktuFields` остаётся).
+- Тип `Landing` (`id`, `accountId`, `link`, `status`, `targetType`, `counterId`, `resolvedUrl`,
+  `inheritsParentLanding`) и константы известных `targetType` — `LandingTargetType` (`external`,
+  `item`, `user_profile`, `brands_profile`, `brandspace`); значение — строка, возможны и другие.
+- Раздел README «Права ключа»: метод SDK → право; нужное право — в описании каждого метода.
+  `AccessDeniedError` (403) описан как «ключу не хватает права».
+- Транспорт: query-параметры запроса (массив — повтором параметра, пустые не передаются).
+
+Новые перечисления — открытые (`OpenEnum`): неизвестное значение приходит строкой без ошибки.
+`goals`, `landing`, `bidding`, `kktuFieldValues` могут отсутствовать или быть `null`.
+
+### Changed
+
+- `childAccounts.createNonpayerChild(shortName, isSelfAdvertisingEnabled = true, signal?)`:
+  второй параметр необязателен, по умолчанию `true` (как в API). Длина `shortName` — до 63
+  символов, SDK её не проверяет.
+- `ContractBuilder`: `reportingRequired()` (`isReportingRequired`) и
+  `fundsAllocationToPrincipal()` (`isFundsAllocationToPrincipal`) необязательны для всех типов
+  договоров. Не задан — поле не попадает в тело запроса, API подставит `false`; задан явно —
+  уходит как есть. Раньше `build()` требовал `isReportingRequired` для `service` и `intermediary`
+  и `isFundsAllocationToPrincipal` для `intermediary`. Остальные правила не менялись.
+- Описания методов: баланс `balance`/`bonusBalance` — целые рубли без копеек (точная сумма — в
+  `*Kopeks`); форматы ИНН, КПП и ОГРН рекламодателя; асинхронное создание тестовых сущностей в
+  песочнице.
+- Необязательные `limit`, `page`, `filter` в списках (swagger 1.6.1) поведения SDK не меняют: SDK
+  по-прежнему передаёт `limit` и `page`.
+
+### Fixed
+
+- Фильтр договоров по клиентам и исполнителям приводил к ответу 400:
+  `ContractsFilter.clients()` и `contractors()` отправляли массив ID, а API ожидает объект фильтра
+  сторон договора (`ContractPartyFilter`: `ids`, `inns`, `roles`). Теперь методы принимают
+  `AdvertisersFilter` (отправляется как `{ ids, inns, roles }`) или, как раньше, список ID —
+  он отправляется как `{ ids: [...] }`.
+
+### Deprecated
+
+- `Creative.originUrl` — ссылка креатива в `link` (или `landing.link`).
+
 ## [1.5.1] — 2026-11-25
 
 Синхронизация с публичным swagger 1.5.1 (включает изменения 1.5.0).

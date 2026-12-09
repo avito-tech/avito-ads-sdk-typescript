@@ -10,17 +10,17 @@ TypeScript/JavaScript SDK для API **Авито Реклама** (Avito Ads AP
 - [Возможности API Авито Реклама](https://ads-help.avito.com/external/api)
 - [Техническая документация API](https://developers.avito.ru/api-catalog/ads/documentation)
 
-Покрывает все основные методы API: аккаунт и баланс, дочерние аккаунты и переводы средств, рекламодателей, договоры, кампании, группы объявлений, креативы, статистику и управление пользователями. Построен на нативном `fetch` — **без рантайм-зависимостей**, поэтому встраивается в бэкенд на Node.js и в любой JS/TS-фреймворк, а также работает в Deno, Bun и serverless/edge-средах.
+Покрывает все основные методы API: аккаунт, баланс и дерево кампаний, дочерние аккаунты и переводы средств, рекламодателей, договоры, кампании, группы объявлений, креативы, статистику и управление пользователями. Построен на нативном `fetch` — **без рантайм-зависимостей**, поэтому встраивается в бэкенд на Node.js и в любой JS/TS-фреймворк, а также работает в Deno, Bun и serverless/edge-средах.
 
 ## Версия
 
-**Версия SDK = версия публичного API (swagger).** SDK `1.5.1` соответствует swagger `1.5.1`
+**Версия SDK = версия публичного API (swagger).** SDK `1.7.1` соответствует swagger `1.7.1`
 ([техническая документация](https://developers.avito.ru/api-catalog/ads/documentation)); копия
 спецификации лежит в [`openapi.json`](openapi.json).
 
 ```ts
 import { API_VERSION, SDK_VERSION } from 'avito-ads';
-console.log(API_VERSION, SDK_VERSION); // '1.5.1' '1.5.1'
+console.log(API_VERSION, SDK_VERSION); // '1.7.1' '1.7.1'
 ```
 
 Изменения — в [CHANGELOG](CHANGELOG.md).
@@ -104,7 +104,19 @@ new AvitoAdsClient({
 ```ts
 // Аккаунт
 const account = await client.account.get();
-const balance = await client.account.getBalance();
+const balance = await client.account.getBalance(); // balance — целые рубли, точная сумма — balanceKopeks
+
+// Дерево кампаний → групп → креативов (ID и названия)
+const tree = await client.account.getEntityTree(); // все кампании аккаунта
+const some = await client.account.getEntityTree([75, 76]); // только эти кампании (до ~1000 ID)
+for (const campaign of tree.campaigns) {
+  for (const group of campaign.groups) {
+    console.log(campaign.name, '→', group.name, '→', group.creatives.length, 'креативов');
+  }
+}
+
+// Дочерний аккаунт: рекламировать родительский аккаунт разрешено по умолчанию
+const child = await client.childAccounts.createNonpayerChild('Филиал'); // isSelfAdvertisingEnabled = true
 
 // Дочерние аккаунты и переводы (сумма >= 1)
 const children = await client.childAccounts.list();
@@ -189,12 +201,38 @@ for await (const group of client.groups.iterate()) {
 ```
 
 Денежные поля продублированы в копейках: `balanceKopeks`, `bonusBalanceKopeks`, `spendKopeks`,
-`spendBonusKopeks`, `budgetKopeks`, `priceKopeks`.
+`spendBonusKopeks`, `budgetKopeks`, `priceKopeks`. Баланс `balance`/`bonusBalance` — целые рубли
+без копеечной части; точная сумма — только в `*Kopeks`.
+
+### Стратегия, цели, ставка и посадочная
+
+У кампании — `campaignStrategy` (`maxClicks`, `maxConversion`, `maxImpressions`, `maxReach`),
+`goals` (`clickIn` — типы действий на Авито, `clickOut` — ID целей счётчика) и `landing`. У группы —
+`bidding`: `mode` (`manual`/`autoBid`), `autoBidMode` (`minBid`/`maxBid`) и `price` — ставка или
+верхняя граница в рублях с НДС (дробное число; для `minBid` отсутствует). У креатива — `landing`
+и `kktuFieldValues` (словарь «ID поля → строка», прежнее представление — `kktuFields`). Ссылка
+креатива — `link`; `originUrl` устарело.
+
+```ts
+import { CampaignStrategy, GroupBiddingMode } from 'avito-ads';
+
+for await (const campaign of client.campaigns.iterate()) {
+  if (campaign.campaignStrategy === CampaignStrategy.MaxConversion) {
+    console.log(campaign.name, campaign.goals?.clickOut, campaign.landing?.link); // goals и landing могут быть null
+  }
+}
+for await (const group of client.groups.iterate()) {
+  if (group.bidding?.mode === GroupBiddingMode.AutoBid) {
+    console.log(group.name, group.bidding.autoBidMode, group.bidding.price ?? 'без ставки');
+  }
+}
+```
 
 ### Песочница: создание тестового аккаунта
 
 Ответ `207 Multi-Status` — успех: аккаунт создан, но тестовые данные подготовлены не полностью.
-Причины — в `warnings` (`[]`, если всё готово).
+Причины — в `warnings` (`[]`, если всё готово). Тестовые кампании, группы и креативы создаются
+асинхронно и могут появиться позже.
 
 ```ts
 import { LegalType } from 'avito-ads';
@@ -213,9 +251,32 @@ if (created.warnings.length > 0) {
 }
 ```
 
+## Права ключа
+
+Права API-ключа выбираются в кабинете (**Аккаунт → API**, роль «Администратор») и в запросе
+токена не передаются. Если ключу не хватает права, API отвечает `403` — SDK бросает
+`AccessDeniedError`. Нужное право указано и в описании каждого метода.
+
+| Метод SDK                                                                                   | Право ключа                                 |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `account.get()`, `account.getEntityTree()`                                                  | `public` — есть у любого действующего ключа |
+| `account.createSandboxAccount()`                                                            | не проверяются (только песочница)           |
+| `account.getBalance()`                                                                      | `billing.read`                              |
+| `childAccounts.list()`, `users.list()`                                                      | `account.read`                              |
+| `childAccounts.listWithBalances()`                                                          | `account.read` **и** `billing.read`         |
+| `childAccounts.createNonpayerChild()`, `users.add()`, `users.setRole()`, `users.delete()`   | `account.write`                             |
+| `childAccounts.transferFunds()`, `childAccounts.transferBonus()`                            | `billing.write`                             |
+| `advertisers.list()`/`iterate()`, `contracts.list()`/`iterate()`                            | `advertiser.read`                           |
+| `advertisers.create()`, `contracts.create()`                                                | `advertiser.write`                          |
+| `campaigns.list()`/`iterate()`, `groups.list()`/`iterate()`, `creatives.list()`/`iterate()` | `campaign.read`                             |
+| `groups.changeBudget()`, `groups.changePrice()`                                             | `campaign.write`                            |
+| `statistics.campaign()`, `statistics.groups()`, `statistics.creatives()`                    | `stats.read`                                |
+
 ## Договоры
 
-`ContractBuilder` проверяет обязательные поля по типу договора ещё до запроса.
+`ContractBuilder` проверяет обязательные поля по типу договора ещё до запроса. Флаги
+`reportingRequired()` и `fundsAllocationToPrincipal()` необязательны: не заданы — API подставит
+`false`.
 
 ```ts
 import {
@@ -249,6 +310,18 @@ const created = await client.contracts.create(builder);
 
 Также доступны `ContractBuilder.service()` и `ContractBuilder.external('CID')`. Доп. соглашение — через `.parentId(...)` (без `intermediary`).
 
+Список договоров по сторонам договора — `ContractsFilter.clients()` и `contractors()`: принимают
+`AdvertisersFilter` (`ids`, `inns`, `roles`) или список ID.
+
+```ts
+import { AdvertisersFilter, ContractsFilter } from 'avito-ads';
+
+const filter = new ContractsFilter()
+  .clients([987654321]) // { ids: [987654321] }
+  .contractors(new AdvertisersFilter().inns(['7712345678']));
+const contracts = await client.contracts.list({ filter });
+```
+
 ## Пагинация
 
 ```ts
@@ -279,7 +352,7 @@ const page = await client.campaigns.list({ filter });
 ```
 
 Пустой фильтр корректно сериализуется в JSON-объект `{}`, как требует API. Фильтры `statuses`
-принимают все статусы swagger 1.5.1, включая `will_launch_soon`, `partially_active`,
+принимают все статусы swagger 1.7.1, включая `will_launch_soon`, `partially_active`,
 `will_stop_soon`, `pausing`, `unpausing`.
 
 ## Обработка ошибок
@@ -299,6 +372,9 @@ try {
   }
 }
 ```
+
+`AccessDeniedError` (HTTP 403) — аккаунту недоступен API, ключ выпущен для другого аккаунта или
+ключу не хватает права для метода (см. «Права ключа»).
 
 Классы: `BadRequestError`, `AuthenticationError`, `AccessDeniedError`, `NotFoundError`, `ConflictError`, `RateLimitError`, `ServerError` (все наследуют `AvitoApiError`), а также `NetworkError`, `ConfigurationError`, `ValidationError`. Есть type-guards `isRateLimitError`, `isNotFoundError`, `isConflictError`, `isServerError`.
 
@@ -322,14 +398,14 @@ try {
 ## User-Agent
 
 По умолчанию SDK отправляет `User-Agent: avito-ads-sdk-typescript/<версия>` (например,
-`avito-ads-sdk-typescript/1.5.1`) — и в запросах к API, и в запросе токена. По этой метке API
+`avito-ads-sdk-typescript/1.7.1`) — и в запросах к API, и в запросе токена. По этой метке API
 понимает, что запрос пришёл из SDK.
 
 Опция `userAgent` не заменяет метку, а дополняет её через пробел:
 
 ```ts
 new AvitoAdsClient({ clientId, clientSecret, accountId, userAgent: 'my-app/1.0' });
-// User-Agent: my-app/1.0 avito-ads-sdk-typescript/1.5.1
+// User-Agent: my-app/1.0 avito-ads-sdk-typescript/1.7.1
 ```
 
 Если значение уже содержит `avito-ads-sdk-typescript/`, метка второй раз не добавляется.
