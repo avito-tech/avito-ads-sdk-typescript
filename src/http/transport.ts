@@ -219,13 +219,39 @@ function parseBody<T>(text: string): T {
   }
 }
 
+/** Предел длины текста ошибки из тела ответа (в символах). */
+const MAX_ERROR_TEXT_LENGTH = 1000;
+
+/**
+ * Собирает ошибку API из тела ответа. JSON-объект — `message` и `code` из него.
+ * Не JSON (например, `text/plain`) или JSON-строка — сам текст без пробелов по
+ * краям, не длиннее {@link MAX_ERROR_TEXT_LENGTH} символов. Пустое тело, `null`
+ * или объект без `message` — общее сообщение «Ошибка API (HTTP N).».
+ */
 function buildApiError(status: number, text: string, retryAfter: number): AvitoApiError {
-  let parsed: ApiErrorBody = {};
+  let parsed: ApiErrorBody | undefined;
+  let plainText = '';
   try {
-    parsed = JSON.parse(text) as ApiErrorBody;
+    const value: unknown = JSON.parse(text);
+    if (typeof value === 'object' && value !== null) {
+      parsed = value as ApiErrorBody;
+    } else if (typeof value === 'string') {
+      plainText = value.trim();
+    } else if (value !== null) {
+      plainText = text.trim();
+    }
   } catch {
-    // тело не JSON — оставляем пустым
+    // тело не JSON — сообщение берём из текста
+    plainText = text.trim();
   }
-  const message = parsed.message || `Ошибка API (HTTP ${status}).`;
-  return createApiError(status, message, parsed.code, retryAfter > 0 ? retryAfter : undefined);
+  const message = parsed?.message || truncate(plainText) || `Ошибка API (HTTP ${status}).`;
+  return createApiError(status, message, parsed?.code, retryAfter > 0 ? retryAfter : undefined);
+}
+
+/** Обрезает текст до {@link MAX_ERROR_TEXT_LENGTH} символов (с многоточием). */
+function truncate(text: string): string {
+  const chars = Array.from(text);
+  return chars.length > MAX_ERROR_TEXT_LENGTH
+    ? `${chars.slice(0, MAX_ERROR_TEXT_LENGTH).join('')}…`
+    : text;
 }
