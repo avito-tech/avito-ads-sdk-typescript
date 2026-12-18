@@ -25,6 +25,7 @@ export {
 } from './config.js';
 
 export { ContractBuilder } from './contract-builder.js';
+export { CounterGoalCondition } from './counter-goal-condition.js';
 
 // Перечисления и их типы.
 export {
@@ -53,6 +54,10 @@ export {
   GroupBiddingMode,
   GroupAutoBidMode,
   LandingTargetType,
+  CounterStatus,
+  CounterGoalTargetType,
+  CounterGoalOccurrenceType,
+  CounterGoalStatus,
   type OpenEnum,
 } from './enums.js';
 
@@ -92,6 +97,7 @@ export {
   DEFAULT_LIMIT,
   type ListRequest,
   type PaginatedResult,
+  type UncountedPaginatedResult,
   type FilterInput,
 } from './pagination.js';
 
@@ -100,6 +106,7 @@ export { MemoryTokenStorage, type TokenStorage, type StoredToken } from './token
 
 // Параметры запросов.
 export type { StatisticsOptions } from './resources/statistics.js';
+export type { CounterListRequest, CounterGoalListRequest } from './resources/counters.js';
 
 // Типы моделей.
 export type {
@@ -138,4 +145,10 @@ export type {
   CampaignStatisticResult,
   AdvertiserInput,
   SandboxAccountInput,
+  Counter,
+  CounterGoal,
+  CreateCounterInput,
+  UpdateCounterInput,
+  CreateCounterGoalInput,
+  UpdateCounterGoalInput,
 } from './types.js';

@@ -10,17 +10,17 @@ TypeScript/JavaScript SDK для API **Авито Реклама** (Avito Ads AP
 - [Возможности API Авито Реклама](https://ads-help.avito.com/external/api)
 - [Техническая документация API](https://developers.avito.ru/api-catalog/ads/documentation)
 
-Покрывает все основные методы API: аккаунт, баланс и дерево кампаний, дочерние аккаунты и переводы средств, рекламодателей, договоры, кампании, группы объявлений, креативы, статистику и управление пользователями. Построен на нативном `fetch` — **без рантайм-зависимостей**, поэтому встраивается в бэкенд на Node.js и в любой JS/TS-фреймворк, а также работает в Deno, Bun и serverless/edge-средах.
+Покрывает все основные методы API: аккаунт, баланс и дерево кампаний, дочерние аккаунты и переводы средств, рекламодателей, договоры, кампании, группы объявлений, креативы, статистику, счётчики сайта и их цели, управление пользователями. Построен на нативном `fetch` — **без рантайм-зависимостей**, поэтому встраивается в бэкенд на Node.js и в любой JS/TS-фреймворк, а также работает в Deno, Bun и serverless/edge-средах.
 
 ## Версия
 
-**Версия SDK = версия публичного API (swagger).** SDK `1.7.1` соответствует swagger `1.7.1`
+**Версия SDK = версия публичного API (swagger).** SDK `1.8.0` соответствует swagger `1.8.0`
 ([техническая документация](https://developers.avito.ru/api-catalog/ads/documentation)); копия
 спецификации лежит в [`openapi.json`](openapi.json).
 
 ```ts
 import { API_VERSION, SDK_VERSION } from 'avito-ads';
-console.log(API_VERSION, SDK_VERSION); // '1.7.1' '1.7.1'
+console.log(API_VERSION, SDK_VERSION); // '1.8.0' '1.8.0'
 ```
 
 Изменения — в [CHANGELOG](CHANGELOG.md).
@@ -271,10 +271,21 @@ if (created.warnings.length > 0) {
 | `campaigns.list()`/`iterate()`, `groups.list()`/`iterate()`, `creatives.list()`/`iterate()` | `campaign.read`                             |
 | `groups.changeBudget()`, `groups.changePrice()`                                             | `campaign.write`                            |
 | `statistics.campaign()`, `statistics.groups()`, `statistics.creatives()`                    | `stats.read`                                |
+| `counters.list()`/`iterate()`, `counters.listGoals()`/`iterateGoals()`                      | `counter.read`                              |
+| `counters.create()`, `counters.update()`, `counters.createGoal()`, `counters.updateGoal()`  | `counter.write`                             |
 
 ## Договоры
 
-`ContractBuilder` проверяет обязательные поля по типу договора ещё до запроса. Флаги
+`ContractBuilder` проверяет поля по типу договора ещё до запроса — по таблице «Что обязательно по
+типу» документации API:
+
+| Тип            | Обязательно                 | Нельзя                                    |
+| -------------- | --------------------------- | ----------------------------------------- |
+| `service`      | `subject`, `date`           | `cid`                                     |
+| `intermediary` | `subject`, `object`, `date` | `cid`                                     |
+| `external`     | `cid`                       | `parentId`, `number`, `subject`, `object` |
+
+Номер договора `number()` необязателен для `service` и `intermediary`. Флаги
 `reportingRequired()` и `fundsAllocationToPrincipal()` необязательны: не заданы — API подставит
 `false`.
 
@@ -322,6 +333,50 @@ const filter = new ContractsFilter()
 const contracts = await client.contracts.list({ filter });
 ```
 
+## Счётчики и цели
+
+Счётчик собирает события сайта, цели счётчика — условия, по которым событие считается целевым
+(ID целей — в `Campaign.goals.clickOut`). Списки — `limit` от 1 до 200, по умолчанию 100; общее
+число API не возвращает (`total` — `null`), `hasNextPage()` — пришло ровно `limit` элементов.
+Лимит каждого метода — 10 запросов в минуту: при ответе `429` SDK повторяет запрос с учётом
+`Retry-After`, обход всех страниц по умолчанию идёт страницами по 200.
+
+```ts
+import { CounterGoalCondition, CounterGoalTargetType, CounterStatus } from 'avito-ads';
+
+// Счётчики аккаунта (иконки сайтов — с withFavicon: true)
+const { items: counters } = await client.counters.list();
+for (const counter of counters) {
+  console.log(counter.id, counter.name, counter.mainDomain, counter.status);
+  if (counter.status === CounterStatus.NoData) {
+    console.log('Событий нет: проверьте код счётчика на сайте'); // lastEventAt === null — событий не было
+  }
+}
+
+// Цели счётчика — все страницы
+const counterId = 3771894;
+for await (const goal of client.counters.iterateGoals(counterId)) {
+  console.log(goal.id, goal.name, goal.targetType, goal.occurrenceCondition?.occurrenceType);
+}
+
+// Новая цель — JS-событие (также CounterGoalCondition.pageView(url) и .visit())
+const goalId = await client.counters.createGoal(counterId, {
+  name: 'Заявка',
+  targetType: CounterGoalTargetType.ApplicationFillingOut,
+  occurrenceCondition: CounterGoalCondition.jsEvent('lead_sent'),
+});
+
+// Переименование: передаются только заданные поля, условие срабатывания не меняется
+await client.counters.updateGoal(counterId, goalId, { name: 'Заявка с сайта' });
+```
+
+Новый счётчик — `counters.create({ mainDomain: 'https://example.com', name: 'Сайт' })` (возвращает
+ID; `name` необязательно — API возьмёт заголовок сайта или домен). Вместе со счётчиком создаётся
+цель «Визит»; цели электронной торговли создаются автоматически при получении событий. Изменение —
+`counters.update(counterId, { name, ecomEnabled, dataLayerName })`: в запрос попадают только
+заданные поля, без полей — `ValidationError` до запроса; имя слоя данных нельзя вернуть к значению
+по умолчанию. Готовое условие цели можно передать и объектом — оно уйдёт как есть.
+
 ## Пагинация
 
 ```ts
@@ -338,6 +393,9 @@ for await (const campaign of client.campaigns.iterate()) {
 }
 ```
 
+Размер страницы — от 1 до 100, по умолчанию 20. У счётчиков и целей — от 1 до 200, по умолчанию
+100, а `total` — `null`: API не возвращает общее число (см. «Счётчики и цели»).
+
 ### Фильтры
 
 ```ts
@@ -352,7 +410,7 @@ const page = await client.campaigns.list({ filter });
 ```
 
 Пустой фильтр корректно сериализуется в JSON-объект `{}`, как требует API. Фильтры `statuses`
-принимают все статусы swagger 1.7.1, включая `will_launch_soon`, `partially_active`,
+принимают все статусы swagger 1.8.0, включая `will_launch_soon`, `partially_active`,
 `will_stop_soon`, `pausing`, `unpausing`.
 
 ## Обработка ошибок
@@ -398,14 +456,14 @@ try {
 ## User-Agent
 
 По умолчанию SDK отправляет `User-Agent: avito-ads-sdk-typescript/<версия>` (например,
-`avito-ads-sdk-typescript/1.7.1`) — и в запросах к API, и в запросе токена. По этой метке API
+`avito-ads-sdk-typescript/1.8.0`) — и в запросах к API, и в запросе токена. По этой метке API
 понимает, что запрос пришёл из SDK.
 
 Опция `userAgent` не заменяет метку, а дополняет её через пробел:
 
 ```ts
 new AvitoAdsClient({ clientId, clientSecret, accountId, userAgent: 'my-app/1.0' });
-// User-Agent: my-app/1.0 avito-ads-sdk-typescript/1.7.1
+// User-Agent: my-app/1.0 avito-ads-sdk-typescript/1.8.0
 ```
 
 Если значение уже содержит `avito-ads-sdk-typescript/`, метка второй раз не добавляется.

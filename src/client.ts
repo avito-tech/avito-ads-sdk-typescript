@@ -16,6 +16,7 @@ import { AdvertiserResource } from './resources/advertisers.js';
 import { CampaignResource } from './resources/campaigns.js';
 import { ChildAccountResource } from './resources/child-accounts.js';
 import { ContractResource } from './resources/contracts.js';
+import { CounterResource } from './resources/counters.js';
 import { CreativeResource } from './resources/creatives.js';
 import { GroupResource } from './resources/groups.js';
 import { StatisticsResource } from './resources/statistics.js';
@@ -51,6 +52,8 @@ export class AvitoAdsClient {
   readonly creatives: CreativeResource;
   readonly statistics: StatisticsResource;
   readonly users: UserResource;
+  /** Счётчики сайта и их цели. */
+  readonly counters: CounterResource;
 
   constructor(options: AvitoAdsClientOptions) {
     this.config = resolveConfig(options);
@@ -68,6 +71,7 @@ export class AvitoAdsClient {
     this.creatives = new CreativeResource(http, accountId);
     this.statistics = new StatisticsResource(http, accountId);
     this.users = new UserResource(http, accountId);
+    this.counters = new CounterResource(http, accountId);
   }
 
   /**

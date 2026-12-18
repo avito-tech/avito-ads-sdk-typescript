@@ -1,5 +1,5 @@
 /**
- * Типы моделей ответов API (swagger 1.7.1).
+ * Типы моделей ответов API (swagger 1.8.0).
  *
  * Имена полей соответствуют JSON-ответам API (включая особенности регистра,
  * например `accountID` против `accountId`).
@@ -9,6 +9,7 @@
  * сохраняется строкой.
  */
 
+import type { CounterGoalCondition } from './counter-goal-condition.js';
 import type {
   AudienceType,
   BudgetFrequency,
@@ -19,6 +20,9 @@ import type {
   CampaignType,
   ContractType,
   ConversionGoalType,
+  CounterGoalStatus,
+  CounterGoalTargetType,
+  CounterStatus,
   CreativeStatus,
   FrequencyPeriod,
   GroupAutoBidMode,
@@ -539,4 +543,114 @@ export interface SandboxAccountInput {
   /** Фактический адрес. Если не передан, API использует `legalAddress`. */
   actualAddress?: string | null;
   kpp?: string;
+}
+
+/**
+ * Счётчик сайта. Даты — строки RFC 3339 (`2026-10-02T11:21:04.16+03:00`).
+ * `null` в полях `lastEventAt`, `favicon`, `ecomEnabled`, `dataLayerName` —
+ * значения нет (в отличие от `false` и пустой строки).
+ */
+export interface Counter {
+  id: number;
+  accountID: number;
+  name: string;
+  /** Основной домен сайта с протоколом. */
+  mainDomain: string;
+  /** Домены счётчика; `[]`, если их нет. */
+  domains: string[];
+  /**
+   * Статус поступления событий: `active`, `no_data` (событий не было или
+   * последнее старше семи дней) или `unknown` (см. {@link CounterStatus});
+   * неизвестное значение приходит строкой.
+   */
+  status: OpenEnum<CounterStatus>;
+  createdAt: string;
+  /** Дата и время последнего события; `null`, если событий не было. */
+  lastEventAt: string | null;
+  /**
+   * Иконка сайта в формате data URI. Приходит только при `withFavicon: true`
+   * и если иконка доступна; иначе `null`.
+   */
+  favicon: string | null;
+  /** Сбор событий электронной торговли; `null` — значение не задано. */
+  ecomEnabled: boolean | null;
+  /** Имя слоя данных; `null` — используется имя по умолчанию. */
+  dataLayerName: string | null;
+}
+
+/** Цель счётчика. */
+export interface CounterGoal {
+  id: number;
+  counterID: number;
+  name: string;
+  /**
+   * Тип цели (см. {@link CounterGoalTargetType}); `unknown` — тип не определён,
+   * возможны и другие значения.
+   */
+  targetType: OpenEnum<CounterGoalTargetType>;
+  /**
+   * Статус цели: `active`, `no_data` или `unknown` (см. {@link CounterGoalStatus});
+   * возможны и другие значения.
+   */
+  status: OpenEnum<CounterGoalStatus>;
+  /** Дата и время последнего события; `null`, если событий не было. */
+  lastEventAt: string | null;
+  /** Условие срабатывания; `null`, если API его не вернул. */
+  occurrenceCondition: CounterGoalCondition | null;
+}
+
+/** Входные данные для создания счётчика. */
+export interface CreateCounterInput {
+  /**
+   * Основной домен сайта с протоколом `http` или `https`, до 100 символов
+   * (проверяет API). Обязателен.
+   */
+  mainDomain: string;
+  /**
+   * Имя счётчика, до 100 символов (проверяет API). Не задано — не передаётся,
+   * API возьмёт заголовок сайта или домен.
+   */
+  name?: string;
+}
+
+/**
+ * Изменение счётчика: передаются только заданные поля, не заданные (или
+ * `null`) API не меняет. Нужно хотя бы одно поле.
+ */
+export interface UpdateCounterInput {
+  /** Новое имя счётчика, до 100 символов. */
+  name?: string;
+  /** Включить или выключить сбор событий электронной торговли. */
+  ecomEnabled?: boolean;
+  /**
+   * Имя слоя данных, до 100 символов. Вернуть имя по умолчанию (`null`) через
+   * API нельзя.
+   */
+  dataLayerName?: string;
+}
+
+/** Входные данные для создания цели счётчика. */
+export interface CreateCounterGoalInput {
+  /** Название цели, от 1 до 100 символов (проверяет API). */
+  name: string;
+  /** Тип цели: значение {@link CounterGoalTargetType} или строка. */
+  targetType: OpenEnum<CounterGoalTargetType>;
+  /**
+   * Условие срабатывания: {@link CounterGoalCondition.pageView},
+   * {@link CounterGoalCondition.jsEvent}, {@link CounterGoalCondition.visit} или
+   * готовый объект тела запроса (отправляется как есть).
+   */
+  occurrenceCondition: CounterGoalCondition | Record<string, unknown>;
+}
+
+/**
+ * Изменение цели счётчика: передаются только заданные поля, не заданные (или
+ * `null`) API не меняет. Нужно хотя бы одно поле. Условие срабатывания не
+ * меняется.
+ */
+export interface UpdateCounterGoalInput {
+  /** Новое название цели. */
+  name?: string;
+  /** Новый тип цели: значение {@link CounterGoalTargetType} или строка. */
+  targetType?: OpenEnum<CounterGoalTargetType>;
 }

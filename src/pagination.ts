@@ -96,14 +96,55 @@ export function makePaginatedResult<T>(
 }
 
 /**
+ * Страница списка, для которого API не возвращает общее число элементов
+ * (счётчики и цели счётчика).
+ */
+export interface UncountedPaginatedResult<T> {
+  /** API не возвращает общее число элементов: всегда `null`. */
+  total: null;
+  /** Элементы текущей страницы. */
+  items: T[];
+  /** Номер текущей страницы. */
+  page: number;
+  /** Размер страницы. */
+  limit: number;
+  /** Остаток лимита (Api-Point-Balance) или -1, если неизвестен. */
+  apiPointBalance: number;
+  /**
+   * Может ли быть следующая страница: пришло ровно `limit` элементов (следующая
+   * страница при этом может оказаться пустой). Пришло меньше — страница последняя.
+   */
+  hasNextPage(): boolean;
+}
+
+/** Создаёт страницу без общего числа элементов; конец списка — неполная страница. */
+export function makeUncountedPaginatedResult<T>(
+  items: T[],
+  page: number,
+  limit: number,
+  apiPointBalance: number,
+): UncountedPaginatedResult<T> {
+  return {
+    total: null,
+    items,
+    page,
+    limit,
+    apiPointBalance,
+    hasNextPage(): boolean {
+      return items.length === limit;
+    },
+  };
+}
+
+/**
  * Перебирает все элементы по всем страницам, подгружая их по мере необходимости.
  *
  * @param req начальный запрос (номер страницы увеличивается автоматически).
  * @param loader функция загрузки одной страницы.
  */
-export async function* iteratePages<T>(
-  req: ListRequest,
-  loader: (req: ListRequest) => Promise<PaginatedResult<T>>,
+export async function* iteratePages<T, R extends { page?: number } = ListRequest>(
+  req: R,
+  loader: (req: R) => Promise<{ items: T[]; hasNextPage(): boolean }>,
 ): AsyncGenerator<T, void, undefined> {
   let page = req.page ?? 1;
   for (;;) {
