@@ -264,6 +264,62 @@ export const LandingTargetType = {
 export type LandingTargetType = (typeof LandingTargetType)[keyof typeof LandingTargetType];
 
 /**
+ * Статус поступления событий счётчика (`Counter.status`): `active` — события
+ * приходят; `no_data` — событий ещё не было или последнее старше семи дней
+ * (проверьте, что код счётчика установлен на сайте; данные могут появиться не
+ * сразу); `unknown` — статус не определён.
+ */
+export const CounterStatus = {
+  Unknown: 'unknown',
+  Active: 'active',
+  NoData: 'no_data',
+} as const;
+export type CounterStatus = (typeof CounterStatus)[keyof typeof CounterStatus];
+
+/**
+ * Тип цели счётчика (`targetType`): при создании и изменении цели — одно из
+ * этих значений. В ответе API — строка: `unknown` — тип не определён, возможны и
+ * другие значения.
+ */
+export const CounterGoalTargetType = {
+  Purchase: 'purchase',
+  Subscription: 'subscription',
+  ApplicationFillingOut: 'application_filling_out',
+  Contact: 'contact',
+  Registration: 'registration',
+  Visit: 'visit',
+  Ecom: 'ecom',
+} as const;
+export type CounterGoalTargetType =
+  (typeof CounterGoalTargetType)[keyof typeof CounterGoalTargetType];
+
+/**
+ * Известные типы условия срабатывания цели счётчика
+ * (`CounterGoalCondition.occurrenceType`): просмотр страницы, JS-событие, визит,
+ * событие электронной торговли. В ответе API — строка: возможны и другие
+ * значения.
+ */
+export const CounterGoalOccurrenceType = {
+  PageView: 'pageView',
+  JsGoal: 'jsGoal',
+  Visit: 'visit',
+  Ecom: 'ecom',
+} as const;
+export type CounterGoalOccurrenceType =
+  (typeof CounterGoalOccurrenceType)[keyof typeof CounterGoalOccurrenceType];
+
+/**
+ * Известные статусы цели счётчика (`CounterGoal.status`). В ответе API —
+ * строка: возможны и другие значения.
+ */
+export const CounterGoalStatus = {
+  Active: 'active',
+  NoData: 'no_data',
+  Unknown: 'unknown',
+} as const;
+export type CounterGoalStatus = (typeof CounterGoalStatus)[keyof typeof CounterGoalStatus];
+
+/**
  * Проверяет, что значение входит в набор допустимых; иначе бросает
  * {@link ValidationError}. Возвращает значение для удобной цепочки вызовов.
  */

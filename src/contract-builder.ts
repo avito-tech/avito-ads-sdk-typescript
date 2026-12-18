@@ -5,10 +5,16 @@
  * {@link ContractBuilder.build} до отправки, чтобы вместо ответа 400 вернуть
  * понятную ошибку валидации.
  *
- * Правила по типу:
- * - `service`      — обязательны subject, date, number; запрещён cid.
- * - `intermediary` — дополнительно обязателен object; запрещён cid.
- * - `external`     — обязателен cid; запрещён parentId; date/number необязательны.
+ * Правила по типу (таблица «Что обязательно по типу» документации API):
+ *
+ * | Тип            | Обязательно             | Нельзя                              |
+ * | -------------- | ----------------------- | ----------------------------------- |
+ * | `service`      | subject, date           | cid                                 |
+ * | `intermediary` | subject, object, date   | cid                                 |
+ * | `external`     | cid                     | parentId, number, subject, object   |
+ *
+ * `number` (номер договора или доп. соглашения) необязателен для `service` и
+ * `intermediary`; для `external` не передаётся.
  *
  * Поле `intermediary` (данные исполнителя) обязательно, если не задан parentId,
  * и недопустимо, если parentId задан (доп. соглашение).
@@ -27,6 +33,16 @@ import {
   validCounterpartyTypes,
 } from './enums.js';
 import { ValidationError } from './errors.js';
+
+/** Обязательные и запрещённые поля по типу договора. */
+const TYPE_RULES: Record<ContractType, { required: string[]; forbidden: string[] }> = {
+  [ContractType.Service]: { required: ['subject', 'date'], forbidden: ['cid'] },
+  [ContractType.Intermediary]: { required: ['subject', 'object', 'date'], forbidden: ['cid'] },
+  [ContractType.External]: {
+    required: ['cid'],
+    forbidden: ['parentId', 'number', 'subject', 'object'],
+  },
+};
 
 export class ContractBuilder {
   private data: Record<string, unknown> = {};
@@ -66,27 +82,35 @@ export class ContractBuilder {
     return this;
   }
 
+  /** Предмет договора. Обязателен для `service` и `intermediary`; для `external` не передаётся. */
   subject(value: string): this {
     this.data.subject = assertEnum(value, validContractSubjects, 'ContractSubject');
     return this;
   }
 
+  /** Действие по договору. Обязательно для `intermediary`; для `external` не передаётся. */
   object(value: string): this {
     this.data.object = assertEnum(value, validContractActions, 'ContractAction');
     return this;
   }
 
+  /** CID внешнего договора. Обязателен для `external`; для `service` и `intermediary` не передаётся. */
   cid(cid: string): this {
     this.data.cid = cid;
     return this;
   }
 
-  /** Дата в формате YYYY-MM-DD. */
+  /** Дата в формате YYYY-MM-DD. Обязательна для `service` и `intermediary`. */
   date(date: string): this {
     this.data.date = date;
     return this;
   }
 
+  /**
+   * Номер договора или доп. соглашения. Необязателен для `service` и
+   * `intermediary`; для `external` не передаётся — {@link ContractBuilder.build}
+   * вернёт ошибку.
+   */
   number(number: string): this {
     this.data.number = number;
     return this;
@@ -110,6 +134,7 @@ export class ContractBuilder {
     return this;
   }
 
+  /** ID родительского договора — для доп. соглашения. Для `external` не передаётся. */
   parentId(parentId: number): this {
     this.data.parentId = parentId;
     return this;
@@ -134,24 +159,21 @@ export class ContractBuilder {
     const contractType = this.data.type as string;
     const hasParent = 'parentId' in this.data;
 
-    if (contractType === ContractType.External) {
-      this.require('cid', 'Для внешнего договора (external) обязателен cid.');
-      if (hasParent) {
-        throw new ValidationError('Для внешнего договора (external) нельзя передавать parentId.');
+    const rule = TYPE_RULES[contractType as ContractType];
+    if (rule) {
+      for (const key of rule.required) {
+        this.require(
+          key,
+          `Для договора типа ${contractType} обязательно: ${rule.required.join(', ')}; не задан ${key}.`,
+        );
       }
-    }
-
-    if (contractType === ContractType.Service || contractType === ContractType.Intermediary) {
-      for (const key of ['subject', 'date', 'number']) {
-        this.require(key, `Для договора типа ${contractType} обязательны subject, date, number.`);
+      for (const key of rule.forbidden) {
+        if (key in this.data) {
+          throw new ValidationError(
+            `Для договора типа ${contractType} нельзя передавать: ${rule.forbidden.join(', ')}; передан ${key}.`,
+          );
+        }
       }
-      if ('cid' in this.data) {
-        throw new ValidationError(`Для договора типа ${contractType} нельзя передавать cid.`);
-      }
-    }
-
-    if (contractType === ContractType.Intermediary) {
-      this.require('object', 'Для посреднического договора обязателен object.');
     }
 
     const hasIntermediary = 'intermediary' in this.data;

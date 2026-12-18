@@ -72,6 +72,63 @@ describe('HTTP transport', () => {
     });
   });
 
+  it('тело не JSON — текст ответа в сообщении ошибки (без пробелов по краям)', async () => {
+    const fake = new FakeFetch();
+    fake.enqueueToken();
+    fake.enqueue('GET', BALANCE, {
+      status: 400,
+      body: '  counter with this domain already exists for this account\n',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
+    const client = makeClient(fake, 0);
+    const err = await client.account.getBalance().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BadRequestError);
+    expect(err).toMatchObject({
+      statusCode: 400,
+      code: undefined,
+      message: 'counter with this domain already exists for this account',
+    });
+  });
+
+  it('текст ошибки на кириллице, число и JSON-строка — как текст', async () => {
+    for (const [body, message] of [
+      ['не передано ни одного поля для обновления', 'не передано ни одного поля для обновления'],
+      ['404', '404'],
+      [
+        '"visit goal already exists for this counter"',
+        'visit goal already exists for this counter',
+      ],
+    ] as const) {
+      const fake = new FakeFetch();
+      fake.enqueueToken();
+      fake.enqueue('GET', BALANCE, { status: 400, body });
+      await expect(makeClient(fake, 0).account.getBalance()).rejects.toMatchObject({ message });
+    }
+  });
+
+  it('длинный текст ошибки обрезается до 1000 символов', async () => {
+    const fake = new FakeFetch();
+    fake.enqueueToken();
+    fake.enqueue('GET', BALANCE, { status: 500, body: 'я'.repeat(1500) });
+    const err = (await makeClient(fake, 0)
+      .account.getBalance()
+      .catch((e: unknown) => e)) as Error;
+    expect(err).toBeInstanceOf(ServerError);
+    expect(err.message).toBe(`${'я'.repeat(1000)}…`);
+  });
+
+  it('пустое тело, только пробелы или null — общее сообщение', async () => {
+    for (const body of ['', '   \n', 'null', '{}']) {
+      const fake = new FakeFetch();
+      fake.enqueueToken();
+      fake.enqueue('GET', BALANCE, { status: 403, body });
+      await expect(makeClient(fake, 0).account.getBalance()).rejects.toMatchObject({
+        statusCode: 403,
+        message: 'Ошибка API (HTTP 403).',
+      });
+    }
+  });
+
   it('читает Retry-After при 429', async () => {
     const fake = new FakeFetch();
     fake.enqueueToken();

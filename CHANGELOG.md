@@ -9,6 +9,72 @@
 в [официальном changelog API Авито Рекламы](https://www.avito.ru/developers/api-catalog/ads/changelog), ссылки на его записи
 есть в каждом релизе начиная с 1.4.0.
 
+## [1.8.0] — 2026-12-18
+
+Синхронизация с публичным swagger 1.8.0. Существующие методы и модели API не менялись.
+
+Изменения API:
+
+- [2026-12-14](https://www.avito.ru/developers/api-catalog/ads/changelog#info/2026-12-14) — swagger 1.8.0,
+  шесть методов для счётчиков и их целей.
+
+### Added
+
+- Ресурс `client.counters` — счётчики сайта и их цели:
+  - `list(req?, signal?)` и `iterate(req?, signal?)` — счётчики аккаунта (`Counter`). `req` —
+    `CounterListRequest`: `page`, `limit` (1–200, по умолчанию 100, как в API), `withFavicon`
+    (иконки сайтов; передаётся только `true`);
+  - `create({ mainDomain, name? }, signal?)` — создаёт счётчик и возвращает его ID; не заданное
+    `name` не передаётся. Вместе со счётчиком создаётся цель «Визит»;
+  - `update(counterId, { name?, ecomEnabled?, dataLayerName? }, signal?)` — в запрос попадают
+    только заданные поля, ответ `204` без тела; имя слоя данных нельзя вернуть к значению по
+    умолчанию;
+  - `listGoals(counterId, req?, signal?)` и `iterateGoals(counterId, req?, signal?)` — цели
+    счётчика (`CounterGoal`), `req` — `CounterGoalListRequest` (`page`, `limit`);
+  - `createGoal(counterId, { name, targetType, occurrenceCondition }, signal?)` — создаёт цель и
+    возвращает её ID;
+  - `updateGoal(counterId, goalId, { name?, targetType? }, signal?)` — только заданные поля, ответ
+    `204` без тела; условие срабатывания не меняется.
+
+  Права ключа: `counter.read` — списки, `counter.write` — создание и изменение. Лимит каждого
+  метода — 10 запросов в минуту: `iterate()` и `iterateGoals()` по умолчанию берут страницы по
+  200, а при ответе `429` транспорт повторяет запрос с учётом `Retry-After`.
+
+- Конструкторы условия срабатывания цели: `CounterGoalCondition.pageView(url)` (просмотр
+  страницы), `.jsEvent(name)` (JS-событие), `.visit()` (визит). SDK отправляет канонические
+  значения `pageView`, `jsGoal`, `visit`; готовый объект условия тоже принимается и уходит как есть.
+- Типы `Counter`, `CounterGoal`, `CounterGoalCondition`, `CreateCounterInput`,
+  `UpdateCounterInput`, `CreateCounterGoalInput`, `UpdateCounterGoalInput`. `lastEventAt`,
+  `favicon`, `ecomEnabled`, `dataLayerName` и `occurrenceCondition` — `null`, если значения нет
+  (отличается от `false` и пустой строки).
+- Перечисления `CounterStatus` (`unknown`, `active`, `no_data`) и `CounterGoalTargetType`
+  (`purchase`, `subscription`, `application_filling_out`, `contact`, `registration`, `visit`,
+  `ecom`), константы известных значений `CounterGoalOccurrenceType` (`pageView`, `jsGoal`, `visit`,
+  `ecom`) и `CounterGoalStatus` (`active`, `no_data`, `unknown`). В ответах все они открытые
+  (`OpenEnum`): неизвестное значение приходит строкой.
+- `UncountedPaginatedResult<T>` — страница списка счётчиков и целей. API не возвращает общее
+  число элементов: `total` — `null`, `hasNextPage()` — пришло ровно `limit` элементов; обход
+  останавливается на неполной странице.
+- Проверки до запроса (`ValidationError`): `page` ≥ 1 и `limit` 1–200 в списках счётчиков и
+  целей; изменение счётчика или цели без единого поля (API отвечает 400 на пустой запрос);
+  создание без `mainDomain` или без `name`, `targetType`, `occurrenceCondition` цели. Длину полей и
+  протокол домена проверяет API.
+- Раздел README «Счётчики и цели»; в «Права ключа» — `counter.read` и `counter.write`.
+
+### Fixed
+
+- `ContractBuilder.build()` требовал `number` для договоров `service` и `intermediary`, хотя API
+  не требует его с swagger 1.6.1 (2026-11-26). Правила билдера теперь — по таблице «Что
+  обязательно по типу» документации API:
+  `service` — обязательны `subject` и `date`, нельзя `cid`; `intermediary` — обязательны
+  `subject`, `object` и `date`, нельзя `cid`; `external` — обязателен `cid`, нельзя `parentId`,
+  `number`, `subject` и `object` (раньше для `external` проверялся только `parentId`). Тексты
+  ошибок называют правило типа и поле.
+- Ошибка API с телом не в JSON (например, текстовый или HTML-ответ шлюза) теряла текст ответа:
+  сообщение было общим «Ошибка API (HTTP N).». Теперь текст ответа без пробелов по краям (до 1000
+  символов) становится сообщением ошибки. JSON-ошибки (`code`, `message`) разбираются как раньше;
+  пустое тело — по-прежнему общее сообщение.
+
 ## [1.7.1] — 2026-12-09
 
 Синхронизация с публичным swagger 1.7.1 (включает изменения 1.6.0, 1.6.1 и 1.7.0).
